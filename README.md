@@ -169,25 +169,6 @@ El ACK deberia comenzar con:
 [Imagunet IA local - Ollama / qwen2.5:0.5b]
 ```
 
-## Flujo sugerido para 40 minutos
-
-| Minutos | Actividad |
-| --- | --- |
-| 0-5 | Contexto: por que usar IA local en alertas Zabbix |
-| 5-12 | Instalacion de Ollama y descarga del modelo |
-| 12-18 | Prueba directa contra Ollama |
-| 18-27 | Importar media type y crear escenario de demo |
-| 27-34 | Generar alerta y revisar ACK automatico |
-| 34-40 | Discusion: tags, ruido operativo, limites y mejoras |
-
-## Buenas practicas para el laboratorio
-
-- Usar el trigger sintetico para la demo en vivo. Es repetible y no rompe servicios.
-- Usar tags como `ai=ollama` y `ai_lab=candidate` para explicar gobernanza.
-- No conectar todas las alertas a IA sin filtro; primero clasificar por severidad, dominio o grupo.
-- No versionar tokens, passwords ni datos reales de clientes.
-- Mantener Ollama expuesto solo en red local o red de contenedores.
-
 ## Troubleshooting
 
 ### Ollama no responde
@@ -229,15 +210,6 @@ sudo MODEL=qwen2.5:0.5b ./scripts/01-install-ollama-zabbix-ai.sh
 ```
 
 Tambien se puede bajar `num_predict` en los parametros del media type.
-
-## Siguiente etapa
-
-Una segunda fase natural del laboratorio es generar un resumen operativo periodico:
-
-1. Consultar problemas activos con Zabbix API.
-2. Agrupar por severidad, host, servicio o tag.
-3. Enviar el resumen a Ollama.
-4. Publicar un reporte para NOC/SRE con prioridades y riesgos.
 
 ## Creditos
 
