@@ -1,0 +1,204 @@
+zabbix_export:
+  version: '7.4'
+  media_types:
+    - name: 'Zabbix AI - Ollama ACK'
+      type: WEBHOOK
+      parameters:
+        - name: event_id
+          value: '{EVENT.ID}'
+        - name: event_name
+          value: '{EVENT.NAME}'
+        - name: event_opdata
+          value: '{EVENT.OPDATA}'
+        - name: event_severity
+          value: '{EVENT.SEVERITY}'
+        - name: event_tags
+          value: '{EVENT.TAGSJSON}'
+        - name: host_name
+          value: '{HOST.NAME}'
+        - name: max_ack_chars
+          value: '3500'
+        - name: num_predict
+          value: '450'
+        - name: ollama_model
+          value: 'qwen2.5:0.5b'
+        - name: ollama_url
+          value: 'http://192.168.0.1:11434'
+        - name: temperature
+          value: '0.2'
+        - name: trigger_description
+          value: '{TRIGGER.DESCRIPTION}'
+        - name: zabbix_token
+          value: df2077190aa0c0852968b79ce588461bdc8d517f886a749e31ff34190bc0bda3
+        - name: zabbix_url
+          value: 'http://192.168.0.1'
+      attempts: '1'
+      script: |
+        var ZabbixAI = {
+            params: {},
+        
+            required: [
+                'zabbix_url',
+                'zabbix_token',
+                'ollama_url',
+                'ollama_model',
+                'event_id',
+                'event_name',
+                'event_severity',
+                'host_name'
+            ],
+        
+            setParams: function (value) {
+                try {
+                    ZabbixAI.params = JSON.parse(value);
+                }
+                catch (error) {
+                    throw 'Cannot parse media type parameters as JSON: ' + error;
+                }
+        
+                ZabbixAI.required.forEach(function (field) {
+                    if (ZabbixAI.params[field] === undefined || ZabbixAI.params[field] === '') {
+                        throw 'Missing required parameter: ' + field;
+                    }
+                });
+        
+                ZabbixAI.params.ollama_url = ZabbixAI.params.ollama_url.replace(/\/+$/, '');
+                ZabbixAI.params.zabbix_url = ZabbixAI.params.zabbix_url.replace(/\/+$/, '');
+                ZabbixAI.params.max_ack_chars = parseInt(ZabbixAI.params.max_ack_chars || '3500', 10);
+        
+                if (isNaN(ZabbixAI.params.max_ack_chars) || ZabbixAI.params.max_ack_chars < 500) {
+                    ZabbixAI.params.max_ack_chars = 3500;
+                }
+            },
+        
+            request: function (url, payload, headers) {
+                var request = new HttpRequest();
+        
+                headers = headers || {};
+                Object.keys(headers).forEach(function (header) {
+                    request.addHeader(header + ': ' + headers[header]);
+                });
+        
+                var response = request.post(url, JSON.stringify(payload));
+                var status = request.getStatus();
+        
+                if (status < 200 || status >= 300) {
+                    throw 'HTTP ' + status + ' from ' + url + ': ' + response;
+                }
+        
+                try {
+                    return JSON.parse(response);
+                }
+                catch (error) {
+                    throw 'Invalid JSON from ' + url + ': ' + error + '; response=' + response;
+                }
+            },
+        
+            buildPrompt: function () {
+                return [
+                    'Eres un asistente SRE especializado en Zabbix.',
+                    'Responde en espanol, con tono operativo, breve y util para un ACK de incidente.',
+                    'No inventes datos que no esten presentes. Si falta contexto, dilo.',
+                    '',
+                    'Alerta:',
+                    '- Event ID: ' + ZabbixAI.params.event_id,
+                    '- Evento: ' + ZabbixAI.params.event_name,
+                    '- Severidad: ' + ZabbixAI.params.event_severity,
+                    '- Host: ' + ZabbixAI.params.host_name,
+                    '- Operational data: ' + (ZabbixAI.params.event_opdata || 'N/D'),
+                    '- Trigger description: ' + (ZabbixAI.params.trigger_description || 'N/D'),
+                    '- Tags: ' + (ZabbixAI.params.event_tags || 'N/D'),
+                    '',
+                    'Devuelve exactamente estas secciones:',
+                    '1. Que puede estar sucediendo',
+                    '2. Pasos de diagnostico',
+                    '3. Posible solucion',
+                    '4. Riesgo si se ignora'
+                ].join('\n');
+            },
+        
+            analyzeWithOllama: function () {
+                var response = ZabbixAI.request(
+                    ZabbixAI.params.ollama_url + '/api/generate',
+                    {
+                        model: ZabbixAI.params.ollama_model,
+                        prompt: ZabbixAI.buildPrompt(),
+                        stream: false,
+                        options: {
+                            temperature: parseFloat(ZabbixAI.params.temperature || '0.2'),
+                            num_predict: parseInt(ZabbixAI.params.num_predict || '450', 10)
+                        }
+                    },
+                    {'Content-Type': 'application/json'}
+                );
+        
+                if (!response.response) {
+                    throw 'Ollama response did not include "response" field.';
+                }
+        
+                return response.response.trim();
+            },
+        
+            acknowledgeEvent: function (analysis) {
+                var message = [
+                    '[IA local - Ollama / ' + ZabbixAI.params.ollama_model + ']',
+                    analysis
+                ].join('\n\n');
+        
+                if (message.length > ZabbixAI.params.max_ack_chars) {
+                    message = message.substring(0, ZabbixAI.params.max_ack_chars - 30) + '\n\n[recortado]';
+                }
+        
+                return ZabbixAI.request(
+                    ZabbixAI.params.zabbix_url + '/api_jsonrpc.php',
+                    {
+                        jsonrpc: '2.0',
+                        method: 'event.acknowledge',
+                        params: {
+                            eventids: [ZabbixAI.params.event_id],
+                            action: 6,
+                            message: message
+                        },
+                        id: 1
+                    },
+                    {
+                        'Content-Type': 'application/json-rpc',
+                        'Authorization': 'Bearer ' + ZabbixAI.params.zabbix_token
+                    }
+                );
+            },
+        
+            run: function (value) {
+                ZabbixAI.setParams(value);
+        
+                Zabbix.log(4, '[Zabbix AI] analyzing event ' + ZabbixAI.params.event_id);
+                var analysis = ZabbixAI.analyzeWithOllama();
+                var ack = ZabbixAI.acknowledgeEvent(analysis);
+        
+                if (!ack.result || !ack.result.eventids) {
+                    throw 'Unexpected event.acknowledge response: ' + JSON.stringify(ack);
+                }
+        
+                return 'ACK created for event ' + ZabbixAI.params.event_id;
+            }
+        };
+        
+        try {
+            return ZabbixAI.run(value);
+        }
+        catch (error) {
+            Zabbix.log(3, '[Zabbix AI] failed: ' + error);
+            throw error;
+        }
+        
+      timeout: 60s
+      description: 'Local Ollama webhook: analyzes a Zabbix problem and acknowledges the event with diagnosis steps.'
+      message_templates:
+        - event_source: TRIGGERS
+          operation_mode: PROBLEM
+          subject: 'AI analysis: {EVENT.NAME}'
+          message: |
+            Event: {EVENT.NAME}
+            Host: {HOST.NAME}
+            Severity: {EVENT.SEVERITY}
+            Opdata: {EVENT.OPDATA}
