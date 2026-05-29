@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+*.log
+zabbix_api_token.txt
+.env
