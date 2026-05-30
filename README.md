@@ -360,16 +360,6 @@ Si el data directory es 17 y el unit apunta a `postgres:latest`, ejecutar:
 sudo ./scripts/00-prepare-centos-lab.sh
 ```
 
-### El modelo responde lento
-
-Usar un modelo liviano:
-
-```bash
-sudo MODEL=qwen2.5:0.5b ./scripts/01-install-ollama-zabbix-ai.sh
-```
-
-Tambien se puede bajar `num_predict` en los parametros del media type.
-
 ## Creditos
 
-Laboratorio preparado por **Imagunet** para Zabbix Conference 2026 IA.
+Laboratorio preparado por **Imagunet** para Zabbix Conference 2026.
