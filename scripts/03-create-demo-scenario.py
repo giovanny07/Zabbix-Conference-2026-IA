@@ -174,12 +174,19 @@ def ensure_action(api_url, token, triggerid, userid, mediatypeid):
         "status": 0,
         "esc_period": "1h",
         "filter": {
-            "evaltype": 0,
+            "evaltype": 1,
             "conditions": [
                 {
-                    "conditiontype": 2,
+                    "conditiontype": 26,
                     "operator": 0,
-                    "value": triggerid,
+                    "value": "ollama",
+                    "value2": "ai",
+                },
+                {
+                    "conditiontype": 26,
+                    "operator": 0,
+                    "value": "primary-demo",
+                    "value2": "ai_lab_role",
                 }
             ],
         },

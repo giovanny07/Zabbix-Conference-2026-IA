@@ -26,6 +26,7 @@ need_cmd() {
 need_cmd curl
 need_cmd python3
 need_cmd systemctl
+need_cmd zstd
 
 echo "==> Installing or updating Ollama"
 tmp_install="$(mktemp)"
